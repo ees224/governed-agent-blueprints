@@ -1,0 +1,187 @@
+{
+  "schema_version": "2026-10.v1",
+  "template_id": "governed-agent-03-posture-briefing",
+  "blueprint_refs": [
+    "../../blueprints/scope-signed-posture-runner.yaml",
+    "../../blueprints/zero-trust-edge-watch.yaml"
+  ],
+  "name": "Scope-Signed Security Posture & Backup Verification Agent",
+  "visibility": "public",
+  "license": "MIT",
+  "author": {
+    "name": "Edmund \"Ted\" Skeen",
+    "organization": "Edmund \"Ted\" Skeen",
+    "url": "https://ai.skeen.biz/work"
+  },
+  "description": "Verifies a cryptographically signed Ed25519 scope authorization manifest before running read-only edge, Zero Trust service-token TTL, and isolated ephemeral backup-restore checks. Separates verified posture changes from incomplete checks and stages Top-3 monthly remediation or risk-acceptance records for human sign-off.",
+  "governance_contract": {
+    "lethal_trifecta_mitigation": {
+      "signed_scope_required": true,
+      "per_origin_token_isolation": true,
+      "ephemeral_restore_network": "none",
+      "autonomous_production_mutation": false
+    },
+    "approval_tiers": {
+      "T1_READ_ONLY": {
+        "allowed_operations": [
+          "Verify Ed25519 cryptographic signature and time window on the scope authorization manifest before any probe runs",
+          "Query read-only edge tunnel health, TLS expiry windows, and service-token rotation metadata via GET",
+          "Run air-gapped ephemeral container restores (--network=none) of age-encrypted backups to verify table and row parity",
+          "Flag any collector timeout or unreachable subnet explicitly as INCOMPLETE rather than resolved"
+        ],
+        "prohibited_operations": [
+          "Scanning any target outside the signed scope manifest",
+          "Modifying DNS records, WAF policies, firewall rules, or endpoint configurations",
+          "Claiming penetration testing, compliance certification, or 24/7 monitoring coverage"
+        ],
+        "allowed_methods": [
+          "scope.verify_ed25519_signature",
+          "edge.get_tunnel_health",
+          "edge.get_tls_certificate_status",
+          "edge.get_service_token_ttl",
+          "dr_sandbox.run_ephemeral_restore_check"
+        ]
+      },
+      "T2_STAGED_DRAFT": {
+        "allowed_operations": [
+          "Rank verified findings by blast radius into at most three prioritized monthly actions (Fix, Accept in writing, or Schedule)",
+          "Stage before/after IaC remediation pull requests and written risk-acceptance ledger drafts"
+        ],
+        "allowed_methods": [
+          "audit.write_posture_ledger",
+          "briefing.stage_top3_posture_summary",
+          "git.stage_iac_remediation_pr"
+        ]
+      },
+      "T3_HUMAN_GATE": {
+        "required_for": [
+          "edge.rotate_production_token",
+          "edge.update_dns_or_waf_policy",
+          "ledger.sign_disposition_record",
+          "git.merge_remediation_pr"
+        ],
+        "on_decline_or_expiry": "Retain the read-only snapshot locally inside the owner's account and await owner review."
+      }
+    }
+  },
+  "mcp_tool_boundaries": [
+    {
+      "namespace": "scope_guard",
+      "mode": "VERIFY_ONLY",
+      "allowed_methods": [
+        "verify_manifest_signature",
+        "assert_target_in_scope"
+      ],
+      "halt_on_failure": true
+    },
+    {
+      "namespace": "edge_readonly",
+      "mode": "READ_ONLY",
+      "allowed_methods": [
+        "list_tunnels",
+        "get_cert_expiry",
+        "list_service_token_metadata"
+      ],
+      "blocked_methods": [
+        "delete_tunnel",
+        "update_dns_record",
+        "create_service_token"
+      ]
+    },
+    {
+      "namespace": "dr_ephemeral_sandbox",
+      "mode": "ISOLATED_EPHEMERAL",
+      "container_flags": [
+        "--network=none",
+        "--rm",
+        "--read-only"
+      ],
+      "allowed_methods": [
+        "decrypt_age_archive",
+        "restore_to_ephemeral_db",
+        "verify_table_and_row_counts"
+      ]
+    }
+  ],
+  "placeholders": {
+    "SIGNED_SCOPE_MANIFEST_PATH": "{{SIGNED_SCOPE_MANIFEST_PATH}}",
+    "BASELINE_SNAPSHOT_PATH": "{{BASELINE_SNAPSHOT_PATH}}",
+    "OWNER_ENVIRONMENT_ID": "{{OWNER_ENVIRONMENT_ID}}"
+  },
+  "schedule": {
+    "cadence": "15 4 * * *",
+    "timezone": "America/New_York",
+    "alert_policy": "ANOMALY_ONLY"
+  },
+  "getting_started": {
+    "greeting": "I am your Scope-Signed Security Posture & Backup Verification Agent. I verify your signed scope file first, check edge and backup restore parity in read-only mode, flag incomplete checks honestly, and highlight the top three actions for your review.",
+    "setup_questions": [
+      "Where is your cryptographically signed scope authorization file located, and which Ed25519 public key should I verify it against?",
+      "Where is your prior baseline estate snapshot stored inside your environment?",
+      "Who is the designated environment owner who will review the Top-3 briefing and sign off on Fix, Accept in writing, or Schedule dispositions?"
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "run_id",
+      "scope_verified",
+      "edge_posture",
+      "dr_parity",
+      "status"
+    ],
+    "properties": {
+      "run_id": {
+        "type": "string"
+      },
+      "scope_verified": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "edge_posture": {
+        "type": "object",
+        "properties": {
+          "tunnels_healthy": {
+            "type": "integer"
+          },
+          "min_tls_days_remaining": {
+            "type": "integer"
+          },
+          "tokens_nearing_90d_expiry": {
+            "type": "integer"
+          }
+        }
+      },
+      "dr_parity": {
+        "type": "object",
+        "properties": {
+          "archive_name": {
+            "type": "string"
+          },
+          "tables_expected": {
+            "type": "integer"
+          },
+          "tables_restored": {
+            "type": "integer"
+          },
+          "rows_verified": {
+            "type": "integer"
+          },
+          "parity_pass": {
+            "type": "boolean"
+          }
+        }
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "GREEN_QUIET",
+          "AMBER_DRIFT_STAGED",
+          "RED_PARITY_FAILURE"
+        ]
+      }
+    }
+  }
+}

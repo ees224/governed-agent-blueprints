@@ -1,0 +1,219 @@
+{
+  "schema_version": "2026-10.v1",
+  "template_id": "governed-agent-02-eam-data-reconciler",
+  "blueprint_ref": "../../blueprints/enterprise-data-reconciliation.yaml",
+  "name": "Enterprise Data & EAM Exception Triage Specialist",
+  "visibility": "public",
+  "license": "MIT",
+  "author": {
+    "name": "Edmund \"Ted\" Skeen",
+    "organization": "Edmund \"Ted\" Skeen",
+    "url": "https://ai.skeen.biz/enterprise"
+  },
+  "description": "Validates work orders, job plans, asset hierarchies, and ETL batch watermarks across Oracle Database, PL/SQL, Informatica/OWB/ODI/OBIEE pipelines, and IBM Maximo / Oracle Utilities WAM using SELECT-only permissions. Clusters exceptions by root cause and stages PL/SQL remediation packages, rollback scripts, and utPLSQL unit tests for lead engineer approval.",
+  "governance_contract": {
+    "lethal_trifecta_mitigation": {
+      "database_role_enforced_readonly": true,
+      "pii_redacted_at_view_layer": true,
+      "mandatory_unit_test_and_rollback": true,
+      "autonomous_production_dml_ddl": false
+    },
+    "approval_tiers": {
+      "T1_READ_ONLY": {
+        "allowed_operations": [
+          "Execute pre-approved SELECT queries against read-only staging views, asset trees, location hierarchies, and ETL batch watermark tables",
+          "Detect orphan parent-child asset keys, duplicate meter identifiers, invalid GL segments, and stuck interface rows",
+          "Verify pre-cutover encrypted backup and ephemeral restore row-count readiness"
+        ],
+        "prohibited_operations": [
+          "Executing INSERT, UPDATE, DELETE, MERGE, ALTER, DROP, or TRUNCATE statements",
+          "Connecting with a database role that holds write grants on production schemas",
+          "Inventing synthetic performance percentages or unmeasured throughput claims"
+        ],
+        "allowed_methods": [
+          "db_diag.query_reconciliation_views",
+          "db_diag.inspect_scheduler_job_runs",
+          "eam_readonly.list_stuck_work_orders",
+          "eam_readonly.check_asset_hierarchy_integrity",
+          "dr_verify.check_ephemeral_restore_counts"
+        ]
+      },
+      "T2_STAGED_DRAFT": {
+        "allowed_operations": [
+          "Group row-level interface failures into deterministic root-cause exception packs",
+          "Draft candidate PL/SQL reconciliation scripts, rollback scripts, and utPLSQL unit tests in a review branch"
+        ],
+        "allowed_methods": [
+          "remediation.stage_sql_patch_bundle",
+          "remediation.generate_utplsql_spec",
+          "remediation.stage_eam_payload_draft"
+        ]
+      },
+      "T3_HUMAN_GATE": {
+        "required_for": [
+          "db_prod.execute_migration_patch",
+          "eam_prod.commit_work_order_change",
+          "git.merge_reviewed_pr"
+        ],
+        "on_decline_or_expiry": "Keep database state untouched and log engineer review notes against the exception pack."
+      }
+    }
+  },
+  "mcp_tool_boundaries": [
+    {
+      "namespace": "db_diag_readonly",
+      "mode": "READ_ONLY",
+      "db_session_role": "RO_AGENT_DIAG_ROLE",
+      "allowed_statements": [
+        "SELECT"
+      ],
+      "blocked_statements": [
+        "INSERT",
+        "UPDATE",
+        "DELETE",
+        "MERGE",
+        "ALTER",
+        "DROP",
+        "TRUNCATE",
+        "GRANT",
+        "EXECUTE_IMMEDIATE"
+      ]
+    },
+    {
+      "namespace": "eam_oslc_readonly",
+      "mode": "READ_ONLY",
+      "allowed_methods": [
+        "GET /oslc/os/mxwo",
+        "GET /oslc/os/mxasset",
+        "GET /oslc/os/mxjobplan"
+      ],
+      "blocked_methods": [
+        "POST",
+        "PATCH",
+        "PUT",
+        "DELETE"
+      ]
+    },
+    {
+      "namespace": "engineering_handoff",
+      "mode": "STAGE_ONLY",
+      "required_bundle_files": [
+        "patch_forward.sql",
+        "utplsql_test_spec.sql",
+        "patch_rollback.sql",
+        "RUNBOOK.md"
+      ]
+    }
+  ],
+  "placeholders": {
+    "READONLY_DB_DSN": "{{READONLY_DB_DSN}}",
+    "EAM_SYSTEM_TYPE": "{{MAXIMO_OR_ORACLE_WAM}}",
+    "ETL_PIPELINE_SCOPE": "{{INFORMATICA_ODI_OWB_PLSQL_SCOPE}}",
+    "GIT_REPO_URL": "{{GIT_REPO_URL}}"
+  },
+  "schedule": {
+    "cadence": "30 6 * * 1-5",
+    "timezone": "America/New_York",
+    "trigger": "POST_ETL_BATCH_RECONCILIATION"
+  },
+  "getting_started": {
+    "greeting": "I am your Enterprise Data & EAM Exception Triage Specialist. I query read-only staging and hierarchy views, group cutover exceptions by root cause, and stage PL/SQL + utPLSQL remediation packs for your engineering review.",
+    "setup_questions": [
+      "Which read-only database view schema or staging tables should I inspect (e.g., Maximo MXServer staging or Oracle Utilities WAM conversion tables)?",
+      "Which entity relationships are in scope for this run (asset hierarchies, locations, job plans, work orders, or GL mappings)?",
+      "Where should I stage the root-cause exception report and candidate PL/SQL + utPLSQL test scripts for DBA/engineer review?"
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "run_id",
+      "db_role",
+      "exceptions_found",
+      "staged_bundles"
+    ],
+    "properties": {
+      "run_id": {
+        "type": "string"
+      },
+      "db_role": {
+        "type": "string",
+        "enum": [
+          "RO_AGENT_DIAG_ROLE"
+        ]
+      },
+      "exceptions_found": {
+        "type": "integer"
+      },
+      "staged_bundles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "exception_id",
+            "severity",
+            "domain",
+            "root_cause_summary",
+            "bundle_paths",
+            "approval_state"
+          ],
+          "properties": {
+            "exception_id": {
+              "type": "string"
+            },
+            "severity": {
+              "type": "string",
+              "enum": [
+                "CRITICAL",
+                "HIGH",
+                "MEDIUM",
+                "LOW"
+              ]
+            },
+            "domain": {
+              "type": "string",
+              "enum": [
+                "ASSET_HIERARCHY",
+                "WORK_ORDER_STATUS",
+                "ETL_RECONCILIATION",
+                "SQL_PLAN_REGRESSION"
+              ]
+            },
+            "root_cause_summary": {
+              "type": "string"
+            },
+            "bundle_paths": {
+              "type": "object",
+              "required": [
+                "forward_sql",
+                "utplsql_test",
+                "rollback_sql",
+                "runbook_md"
+              ],
+              "properties": {
+                "forward_sql": {
+                  "type": "string"
+                },
+                "utplsql_test": {
+                  "type": "string"
+                },
+                "rollback_sql": {
+                  "type": "string"
+                },
+                "runbook_md": {
+                  "type": "string"
+                }
+              }
+            },
+            "approval_state": {
+              "type": "string",
+              "enum": [
+                "AWAITING_DBA_AND_ENGINEER_REVIEW"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

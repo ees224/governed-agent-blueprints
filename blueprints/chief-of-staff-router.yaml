@@ -1,0 +1,78 @@
+# Skeen Reference Agent Blueprint
+# Specification: Vendor-Neutral Multi-Agent Governance Manifest
+# License: MIT (Reference Architecture Specification)
+apiVersion: architecture.skeen.biz/v1alpha1
+kind: AgentBlueprint
+metadata:
+  id: chief-of-staff-router
+  name: Chief-of-Staff Triage & Human-Approval Router
+  version: "1.2.0"
+  lane: executive-routing
+  classification: coordinator-no-autonomous-egress
+  summary: >-
+    Aggregates specialist lane digests, separates priority alerts from held digest
+    queues, strips untrusted inbound instructions, and routes every external write,
+    configuration mutation, or spend decision through an explicit human approval gate.
+
+governance:
+  lethal_trifecta_controls:
+    reads_raw_untrusted_payloads: false
+    holds_system_of_record_write_credentials: false
+    autonomous_external_egress: false
+    rationale: >-
+      The coordinator receives normalized, schema-validated state packs from specialist
+      lanes rather than raw untrusted external payloads, holds no direct database or
+      edge mutation tokens, and cannot execute external sends without a signed human
+      decision record.
+
+scope:
+  permitted_read_scope:
+    - source: specialist-handoff-packs
+      access: read-only
+      schema: "schemas/handoff-pack-v1.json"
+      description: Structured status, diff summaries, and proposed action drafts from specialist lanes.
+    - source: approval-decision-ledger
+      access: read-append
+      schema: "schemas/decision-ledger-v1.json"
+      description: Immutable log of pending, approved, declined, and expired approval cards.
+    - source: deduplication-state-index
+      access: read-write-local
+      description: Content-hash ledger preventing duplicate alerts for unchanged upstream conditions.
+
+  hard_write_boundary:
+    never_autonomous:
+      - Sending external email, chat, or webhook notifications to clients or third parties
+      - Approving or executing production configuration, DNS, firewall, or schema changes
+      - Minting, rotating, or widening service tokens, API keys, or IAM roles
+      - Committing financial spend, contract acceptance, or vendor procurement actions
+    enforcement_mechanism: >-
+      Outbound tool invocations require a non-expired human approval token matching the
+      SHA-256 digest of the proposed recipient, target resource, and payload body.
+
+routing_policy:
+  queues:
+    - id: priority-interrupt
+      trigger: Verified red-state availability outage, expiring security credential (<14d), or direct human query
+      delivery: immediate-human-review-card
+    - id: held-daily-digest
+      trigger: Routine green/amber monitoring reads, scored intake items, and staged engineering drafts
+      delivery: scheduled-consolidated-briefing
+  untrusted_content_sanitization:
+    strip_embedded_prompt_directives: true
+    reject_authority_claims_from_inbound_payloads: true
+    quarantine_unverified_urls: true
+
+verification_and_audit:
+  artifact_name: Deterministic Decision & Queue Ledger
+  artifact_format: JSON Lines (.jsonl) + Markdown Briefing Pack
+  required_fields:
+    - timestamp_utc
+    - originating_specialist_lane
+    - state_pack_sha256
+    - queue_classification
+    - proposed_action_diff
+    - human_approval_status
+    - reviewer_identity_and_timestamp
+  retention_and_dr:
+    offsite_snapshot_encryption: age-v1
+    restore_verification: automated-checksum-and-row-parity
